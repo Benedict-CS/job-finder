@@ -1,110 +1,157 @@
 # Job Finder
 
-A personal job aggregator + filter + tracker. Scrapes 13+ job boards (104, 1111, LinkedIn, CakeResume, Yourator, Greenhouse, Lever, Ashby, RemoteOK, Remotive, Himalayas, WeWorkRemotely, 4DayWeek.io, WorkingNomads, HN Who-is-hiring), filters by your role/keywords, and fetches interview reviews from PTT + DuckDuckGo.
+[![Python](https://img.shields.io/badge/Python-3.8+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-Storage-003B57?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![Requests](https://img.shields.io/badge/Requests-HTTP-FF6B35)](https://requests.readthedocs.io/)
+[![Vanilla JS](https://img.shields.io/badge/Frontend-Vanilla_JS-F7DF1E?logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
-Built originally for a DevOps/SRE job hunt in Taiwan but configurable for any role (Storage, Frontend, ML, Backend, etc.).
+Personal job aggregator, filter, and application tracker for Taiwan and remote roles. Scrapes **15+ job boards**, deduplicates listings, tiers matches (foreign / local / SWE-with-infra), and pulls interview reviews from PTT and DuckDuckGo.
+
+Originally built for DevOps/SRE searches; configurable via presets for Storage, Frontend, ML, Backend, or custom keywords.
+
+## Tech stack
+
+| Layer | Technology |
+|-------|------------|
+| Runtime | Python 3.8+ |
+| HTTP / scraping | `requests`, optional headless Chromium (`scrape_indeed.py`) |
+| Storage | SQLite (`data/jobs.db`) |
+| Config | JSON (`data/settings.json`, gitignored) |
+| Web server | `http.server.ThreadingHTTPServer` (stdlib, no framework) |
+| Frontend | Single-page HTML + vanilla JavaScript embedded in `job_finder.py` |
+| Captcha | 1111 ALTCHA — SHA-256 proof-of-work solved in Python |
+
+No build step, no Node.js, no Docker required for the default workflow.
 
 ## Features
 
-- **13+ job sources** — most via public API/RSS, no login required
-  - 104.com.tw (via `/jobs/search/api/jobs` — works with plain `requests`)
-  - 1111.com.tw (ALTCHA captcha solved in Python — pure SHA-256 PoW)
-  - LinkedIn (guest search HTML)
-  - CakeResume, Yourator
-  - Greenhouse, Lever, Ashby (100+ foreign companies)
-  - RemoteOK, Remotive, Himalayas, WeWorkRemotely, 4DayWeek.io, WorkingNomads
-  - HN Who-is-hiring (Algolia)
-- **Smart filtering** — title keyword + JD body keyword + "soft trigger" loose mode
-- **Tier categorization** — A 外商 / B TW local / C SWE-with-Infra / D Solution Architect / E SG-onsite
-- **Interview reviews** — PTT Soft_Job + Tech_Job + DDG search (Glassdoor, levels.fyi, Reddit, Dcard, etc.)
-- **Live-coding detection** — auto-flags companies whose reviews mention live coding / whiteboard / leetcode
-- **Application tracking** — Status dropdown (Applied / Interviewing / Offer / Rejected), notes, snooze
-- **Salary parsing** — converts USD/TWD/月薪 to annual TWD
-- **UI features** — Dark mode, keyboard shortcuts, CSV export, date/tag/source/salary filters, NEW badge, group-by-company, dashboard with response rate
+- **15+ sources** — mostly public APIs/RSS; no login for core boards
+  - Taiwan: [104](https://www.104.com.tw/), [1111](https://www.1111.com.tw/), CakeResume, Yourator, LinkedIn guest search, MeetJobs
+  - Global ATS: Greenhouse, Lever, Ashby (100+ companies in `config.py`)
+  - Remote: RemoteOK, Remotive, Himalayas, WeWorkRemotely, 4DayWeek.io, WorkingNomads
+  - Community: HN Who-is-hiring (Algolia)
+- **Smart filtering** — title keywords, JD body keywords, soft-trigger mode for generic SWE titles
+- **Tier buckets** — A foreign / B TW local / C SWE+infra / D solution architect / E SG onsite
+- **Interview reviews** — PTT Soft_Job & Tech_Job + DuckDuckGo (Glassdoor, levels.fyi, Dcard, etc.)
+- **Live-coding flags** — regex on review text
+- **Pipeline tracking** — Applied / Interviewing / Offer / Rejected, notes, snooze, CSV export
+- **Salary parsing** — USD / TWD / monthly → annual TWD for sorting and badges
+- **UI** — dark mode, keyboard shortcuts, Kanban view, match score vs resume, strict filters
 
 ## Quick start
 
 ```bash
-git clone <this repo>
-cd job_finder
+git clone <this-repo-url>
+cd job-finder
 
-# Run once (CLI mode — fetches and prints summary)
-python3 job_finder.py
+pip install -r requirements.txt
 
-# Run as web server (recommended)
-python3 job_finder.py --serve         # fetch + serve on :8080
-python3 job_finder.py --serve-only    # serve existing data (no fetch)
-python3 job_finder.py --port 9090 --serve
+# CLI: fetch all sources and print summary
+python job_finder.py
+
+# Web UI (recommended)
+python job_finder.py --serve
+python job_finder.py --serve-only    # serve cached DB only
+python job_finder.py --port 9090 --serve
 ```
 
-Then open <http://localhost:8080>.
+Open [http://localhost:8080](http://localhost:8080).
 
 ### First-time setup
 
-1. Open <http://localhost:8080/settings>
-2. Pick a **Profile Preset** (DevOps / Storage / Frontend / ML / Backend / Custom)
-3. Click "套用 Preset"
-4. Optionally edit any keyword list or location preference
-5. Save → back to main page → click "🔄 Fetch Latest"
+1. Open [http://localhost:8080/settings](http://localhost:8080/settings)
+2. Choose a **Profile Preset** (DevOps / Storage / Frontend / ML / Backend / Custom)
+3. Click **Apply Preset**
+4. Edit keywords or company lists if needed
+5. Save → main page → **Fetch latest**
 
-## Configuration
-
-User-editable settings live in `data/settings.json` (created on first run). The `/settings` UI is the easiest editor, but you can edit the JSON directly.
-
-Key settings:
-- `title_keywords` — strong title match (catches "DevOps Engineer" outright)
-- `software_hidden_trigger` — soft titles that need ≥2 JD keywords to qualify (catches "Software Engineer (Platform)")
-- `jd_keywords` — technical terms in JD body
-- `applied_companies` / `closed_companies` / `skip_companies` — never shown
-- `tier_b_companies` — local companies promoted to top of Tier B
-- `target_annual_twd` — salary threshold for badge / filter
-- `accept_locations` / `reject_locations` — location-based gating
-- `search_keywords_*` — per-source keyword arrays
-- `live_coding_pattern` — regex to detect live-coding in interview reviews
-
-### Adding sources
-
-To add Greenhouse/Lever/Ashby companies, edit `config.py`:
-
-```python
-GREENHOUSE_COMPANIES = {
-    "Datadog":    "datadog",
-    "Stripe":     "stripe",   # company name → board slug
-    ...
-}
-```
-
-Test a slug with: `curl -s -o /dev/null -w "%{http_code}\n" https://boards-api.greenhouse.io/v1/boards/<slug>/jobs`
+Scraped job titles and descriptions stay in their original language (often Traditional Chinese on Taiwan boards).
 
 ## Architecture
 
+```mermaid
+flowchart LR
+  subgraph sources [Job sources]
+    TW[104 / 1111 / Cake / Yourator]
+    ATS[Greenhouse / Lever / Ashby]
+    REM[RemoteOK / Remotive / Himalayas]
+    OTHER[LinkedIn / HN / MeetJobs]
+  end
+
+  subgraph app [job-finder]
+    JF[job_finder.py\nfetchers + filters]
+    CFG[config.py\ndefaults + company slugs]
+    SET[settings.py\nsettings.json merge]
+    PRE[presets.py\nrole bundles]
+    DB[(data/jobs.db)]
+    UI[Embedded HTML/JS\n:8080]
+  end
+
+  sources --> JF
+  CFG --> SET
+  PRE --> SET
+  SET --> JF
+  JF --> DB
+  DB --> UI
+  JF --> UI
 ```
-job_finder.py     ← main: fetchers, filters, web server, HTML SPA
-config.py         ← default values + source company lists
-settings.py       ← runtime loader; reads data/settings.json, overrides config
-presets.py        ← role bundles (DevOps / Storage / Frontend / ML / Backend)
-data/jobs.db      ← SQLite (jobs + reviews + per-job notes + snooze)
-data/settings.json ← user-editable settings (gitignored)
+
+```
+job_finder.py      Main module: scrapers, matching, SQLite, HTTP API, SPA
+config.py          Defaults, Greenhouse/Lever/Ashby slugs, keyword lists
+settings.py        Loads data/settings.json over config defaults
+presets.py         Role keyword bundles (DevOps, Storage, Frontend, …)
+scrape_indeed.py   Optional Indeed fetch via headless Chromium
+data/jobs.db       Jobs, reviews metadata, notes, snooze (gitignored)
+data/settings.json User settings (gitignored)
 ```
 
-All state is in `data/jobs.db` (SQLite). The web server is plain Python `http.server` — no framework dependency. The frontend is a single embedded HTML page in `job_finder.py` (vanilla JS, no build step).
+### Request flow
 
-## Sources NOT supported
+1. **Fetch** — enabled sources run sequentially; jobs normalized and upserted by stable `id`
+2. **Filter** — title/JD keywords, company blocklists, location rules, intern/senior guards
+3. **Tier** — client-side tier labels in the UI; match score uses title + JD + resume tokens
+4. **Reviews** — background thread queries PTT/DDG per company; live-coding pattern applied
 
-These were tested and blocked / unusable:
-- Wellfound (AngelList) — Cloudflare 403
-- Indeed — Cloudflare 403
-- Glassdoor job board — Cloudflare 403 (but reviews surfaced via DuckDuckGo)
-- Dcard 工作板 API — Cloudflare 403 (心得 still surfaced via DuckDuckGo)
-- 巴哈姆特工作板 — board structure unstable
-- Medium / iThome — JS-rendered, no public API
-- Workday corporate boards — each tenant custom
+## Configuration
 
-## Dependencies
+Editable via `/settings` or `data/settings.json`:
 
-Python 3.8+ with `requests` (which ships with most distros). No other dependencies — uses only stdlib for the web server, SQLite, and HTTP.
+| Key | Purpose |
+|-----|---------|
+| `title_keywords` | Strong title match |
+| `software_hidden_trigger` | Soft titles; need ≥2 `jd_keywords` in body |
+| `jd_keywords` | Technical terms in description |
+| `applied_companies` / `closed_companies` / `skip_companies` | Hidden from results |
+| `tier_b_companies` | Boost within Tier B |
+| `target_annual_twd` | Salary badge threshold |
+| `search_keywords_*` | Per-board search terms (may include Chinese for TW sites) |
+| `live_coding_pattern` | Regex for review warnings |
+| `enabled_sources` | Toggle fetchers |
 
-Optionally `cloudscraper` for 104 (NO LONGER NEEDED — the `/jobs/search/api/jobs` endpoint works with plain requests).
+Add Greenhouse boards in `config.py`:
+
+```python
+GREENHOUSE_COMPANIES = {
+    "Datadog": "datadog",
+    "Stripe": "stripe",
+}
+```
+
+Verify slug: `curl -s -o /dev/null -w "%{http_code}\n" https://boards-api.greenhouse.io/v1/boards/datadog/jobs`
+
+## Sources not supported
+
+| Source | Reason |
+|--------|--------|
+| Wellfound | Cloudflare 403 |
+| Indeed (default) | Cloudflare 403; optional Chromium path in `scrape_indeed.py` |
+| Glassdoor jobs | 403; reviews via DuckDuckGo |
+| Dcard jobs API | 403; search links in UI |
+| Bahamut jobs | Unstable HTML |
+| Medium / iThome jobs | JS-rendered, no stable API |
+| Workday | Per-tenant custom |
 
 ## License
 

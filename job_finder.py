@@ -69,6 +69,7 @@ def _apply_settings():
 # ═══════════════════════════════════════════════════════════════
 
 def init_db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PATH)
     con.execute("""CREATE TABLE IF NOT EXISTS jobs (
         id TEXT PRIMARY KEY,
@@ -1996,6 +1997,7 @@ def _domain_label(url):
 
 
 def init_reviews_db():
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(DB_PATH)
     con.execute("""CREATE TABLE IF NOT EXISTS reviews (
         company   TEXT PRIMARY KEY,
@@ -2064,7 +2066,7 @@ def _dcard_ensure_warmed():
 
 def _dcard_search(company, max_posts=15):
     """Search Dcard for multiple query variants — returns list of {url,label,title}.
-    Searches 「{公司} 面試」, 「{公司} 心得」, 「{公司}」 to surface more posts."""
+    Searches interview/experience queries per company to surface more posts."""
     _dcard_ensure_warmed()
     items = []
     titles_blob = []
@@ -2292,7 +2294,7 @@ def _company_search_variants(company):
         r"Corporation|Co\.?,?\s?Ltd\.?|GmbH|LLC|集團)[）)]?\s*$",
         re.I)
     candidates = []
-    # 104 format: "EnglishName_中文公司名" → split, drop the raw concat
+    # 104 format: "EnglishName_ChineseName" → split, drop the raw concat
     if "_" in raw:
         for part in raw.split("_"):
             part = suffixes_re.sub("", part).strip()
@@ -2326,7 +2328,7 @@ def fetch_reviews(company):
     # Search variants — try cleaned-up names first
     variants = _company_search_variants(company)
     primary = variants[0]    # for query labels
-    # PTT: search each variant (covers EN+中 versions)
+    # PTT: search each variant (covers EN + Chinese names)
     for v in variants:
         ptt_items, ptt_live = _ptt_search(v)
         items_all.extend(ptt_items)
@@ -2572,7 +2574,7 @@ def _norm_company(co):
     return c
 
 def _norm_title(t):
-    """Strip Senior/Sr./資深 prefix + bracketed tags, lowercase."""
+    """Strip Senior/Sr. prefix + bracketed tags, lowercase."""
     if not t:
         return ""
     s = t.strip().lower()
@@ -2614,9 +2616,8 @@ def filter_jobs(jobs):
         if j.get("source") not in scoped and not _accept_location(j.get("location", "")):
             continue
         # Smart cross-source dedup:
-        # - Normalize company via alias map (TSMC/台積電/Taiwan Semi → 1 key)
-        # - Normalize title (strip Sr./Senior/資深, drop req IDs, drop 工程師/engineer
-        #   suffix so "DevOps Engineer" matches "DevOps 工程師")
+        # - Normalize company via alias map (TSMC / Taiwan Semi → one key)
+        # - Normalize title (strip Sr./Senior, drop req IDs, drop engineer suffix)
         # Keep the highest-quality entry per normalized key.
         key = (_norm_title(j["title"]), _norm_company(j["company"]))
         if key in seen:
@@ -2711,8 +2712,8 @@ def run_search():
     print("\n── MeetJobs ────────────────────────────────")
     all_jobs.extend(fetch_meetjobs())
 
-    # Yes123: tested 5/19 — 餐飲/便利商店 等服務業職缺為主，DevOps keyword filter
-    # 不準。暫時不啟用，function 保留以便未來改善 (e.g. POST + session cookies).
+    # Yes123: mostly retail/service listings; DevOps filter is unreliable — disabled for now.
+    # Function kept for a future fix (e.g. POST + session cookies).
     # all_jobs.extend(fetch_yes123())
 
     print("\n── Indeed Taiwan (chromium) ────────────────")
@@ -2795,7 +2796,7 @@ def _build_104_links_html():
         url = (
             f"https://www.104.com.tw/jobs/search/?keyword={enc}"
             "&order=15&asc=0&mode=s&langFlag=0&jobsource=2018indexpoc"
-            "&wf=8"  # 外商
+            "&wf=8"  # foreign companies filter on 104
         )
         items += f'<li><a href="{url}" target="_blank">{html_lib.escape(kw)}</a></li>\n'
     return items
@@ -2818,7 +2819,7 @@ def build_html_page():
     links_104  = _build_104_links_html()
     links_1111 = _build_1111_links_html()
     return f"""<!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3108,14 +3109,14 @@ body.dark #empty{{color:#9ab}}
 </div>
 
 <div id="controls" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 16px">
-  <input type="text" id="search" placeholder="🔍 搜尋 title / 公司 / 地點…" oninput="applyFilter()"
+  <input type="text" id="search" placeholder="🔍 Search title, company, location…" oninput="applyFilter()"
          style="flex:1;min-width:240px;font-size:14px;padding:7px 10px">
   <button class="ctrl-btn strict-btn" id="strict-toggle" onclick="toggleStrictPanel()"
-          title="點開設定嚴格篩選" style="background:#eaf3ff;color:#1a4d80;border:1px solid #93c5fd;font-weight:600">
-    🔒 嚴格 <span id="strict-badge" style="background:#1a4d80;color:#fff;border-radius:10px;padding:1px 7px;margin-left:3px;font-size:10px">6 ON</span>
+          title="Open strict filter settings" style="background:#eaf3ff;color:#1a4d80;border:1px solid #93c5fd;font-weight:600">
+    🔒 Strict <span id="strict-badge" style="background:#1a4d80;color:#fff;border-radius:10px;padding:1px 7px;margin-left:3px;font-size:10px">6 ON</span>
   </button>
   <select id="status-filter" onchange="applyFilter()" style="font-size:13px;padding:6px">
-    <option value="">所有狀態</option>
+    <option value="">All statuses</option>
     <option value="new">🆕 New</option>
     <option value="starred">⭐ Starred</option>
     <option value="applied">📤 Applied</option>
@@ -3125,31 +3126,31 @@ body.dark #empty{{color:#9ab}}
     <option value="hidden">🙈 Hidden</option>
   </select>
   <select id="sort-by" onchange="applyFilter()" style="font-size:13px;padding:6px">
-    <option value="match_desc" selected>排序: Match 分數</option>
-    <option value="default">Tier + 日期</option>
-    <option value="salary_desc">薪資高→低</option>
-    <option value="salary_asc">薪資低→高</option>
-    <option value="date_desc">日期新→舊</option>
-    <option value="date_asc">日期舊→新</option>
-    <option value="company">公司名</option>
+    <option value="match_desc" selected>Sort: Match score</option>
+    <option value="default">Tier + date</option>
+    <option value="salary_desc">Salary: high → low</option>
+    <option value="salary_asc">Salary: low → high</option>
+    <option value="date_desc">Date: new → old</option>
+    <option value="date_asc">Date: old → new</option>
+    <option value="company">Company</option>
   </select>
-  <button class="ctrl-btn" id="refresh-btn" onclick="fetchLatest()" title="抓取最新職缺">🔄</button>
-  <button class="ctrl-btn" id="more-btn" onclick="toggleMoreMenu()" title="更多 filter / 操作"
-          style="background:#eee;color:#555">⚙️ 更多</button>
+  <button class="ctrl-btn" id="refresh-btn" onclick="fetchLatest()" title="Fetch latest jobs">🔄</button>
+  <button class="ctrl-btn" id="more-btn" onclick="toggleMoreMenu()" title="More filters and actions"
+          style="background:#eee;color:#555">⚙️ More</button>
 </div>
 
 <!-- More menu popover -->
 <div id="more-menu" style="display:none;position:absolute;right:16px;top:100px;z-index:100;background:#fff;
      border:1px solid #ccc;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.15);padding:14px 18px;min-width:340px">
   <div style="font-weight:600;margin-bottom:10px;color:#333;font-size:13px;display:flex;justify-content:space-between">
-    <span>⚙️ 更多 filter 與操作</span>
+    <span>⚙️ More filters &amp; actions</span>
     <button onclick="document.getElementById('more-menu').style.display='none'"
             style="background:none;border:none;cursor:pointer;font-size:14px;color:#888">✕</button>
   </div>
 
-  <div style="margin:8px 0;border-top:1px solid #eee;padding-top:8px;font-size:12px;color:#666;font-weight:600">細部 Filter</div>
+  <div style="margin:8px 0;border-top:1px solid #eee;padding-top:8px;font-size:12px;color:#666;font-weight:600">Advanced filters</div>
   <div style="display:grid;grid-template-columns:auto 1fr;gap:5px 8px;font-size:12px;align-items:center">
-    <label>來源:</label>
+    <label>Source:</label>
     <select id="source-filter" onchange="applyFilter()" style="font-size:12px;padding:4px">
       <option value="">所有 Sources</option>
       <option value="Greenhouse">Greenhouse</option>
@@ -3175,77 +3176,77 @@ body.dark #empty{{color:#9ab}}
       <option value="Carousell">Carousell</option>
       <option value="KKBox">KKBox</option>
     </select>
-    <label>型態:</label>
+    <label>Type:</label>
     <select id="work-type" onchange="applyFilter()" style="font-size:12px;padding:4px">
-      <option value="">All 工作型態</option>
+      <option value="">All work types</option>
       <option value="remote">🌐 Remote only</option>
       <option value="onsite">🏢 Onsite only</option>
       <option value="hybrid">🏠 Hybrid only</option>
     </select>
-    <label>日期:</label>
+    <label>Date:</label>
     <select id="date-filter" onchange="applyFilter()" style="font-size:12px;padding:4px">
-      <option value="">所有日期</option>
-      <option value="1">最近 1 天</option>
-      <option value="3">最近 3 天</option>
-      <option value="7">最近 7 天</option>
-      <option value="14">最近 14 天</option>
-      <option value="30">最近 30 天</option>
+      <option value="">All dates</option>
+      <option value="1">Last 1 day</option>
+      <option value="3">Last 3 days</option>
+      <option value="7">Last 7 days</option>
+      <option value="14">Last 14 days</option>
+      <option value="30">Last 30 days</option>
     </select>
     <label>Match ≥:</label>
     <input type="number" id="min-match" value="50" min="0" max="100" step="5"
            onchange="applyFilter()" style="width:60px;font-size:12px;padding:4px">
     <label>Preset:</label>
     <select id="filter-presets" onchange="loadFilterPreset(this.value)" style="font-size:12px;padding:4px">
-      <option value="">📌 我的 Filter Presets...</option>
+      <option value="">📌 My filter presets...</option>
     </select>
   </div>
 
-  <div style="margin:10px 0 6px;border-top:1px solid #eee;padding-top:8px;font-size:12px;color:#666;font-weight:600">顯示</div>
+  <div style="margin:10px 0 6px;border-top:1px solid #eee;padding-top:8px;font-size:12px;color:#666;font-weight:600">Display</div>
   <div style="display:flex;flex-wrap:wrap;gap:8px;font-size:12px">
-    <label class="cb-lbl"><input type="checkbox" id="cb-group" checked onchange="applyFilter()"> 同公司折疊</label>
-    <button class="ctrl-btn" onclick="saveFilterPreset()" style="background:#eee;color:#555;font-size:11px;padding:4px 9px">💾 存目前 filter</button>
-    <button class="ctrl-btn" id="clear-filter-btn" onclick="clearAllFilters()" style="background:#eee;color:#555;font-size:11px;padding:4px 9px;display:none">🧹 清除 filter</button>
+    <label class="cb-lbl"><input type="checkbox" id="cb-group" checked onchange="applyFilter()"> Collapse by company</label>
+    <button class="ctrl-btn" onclick="saveFilterPreset()" style="background:#eee;color:#555;font-size:11px;padding:4px 9px">💾 Save filter</button>
+    <button class="ctrl-btn" id="clear-filter-btn" onclick="clearAllFilters()" style="background:#eee;color:#555;font-size:11px;padding:4px 9px;display:none">🧹 Clear filters</button>
   </div>
 
-  <div style="margin:10px 0 6px;border-top:1px solid #eee;padding-top:8px;font-size:12px;color:#666;font-weight:600">操作</div>
+  <div style="margin:10px 0 6px;border-top:1px solid #eee;padding-top:8px;font-size:12px;color:#666;font-weight:600">Actions</div>
   <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px">
     <button class="ctrl-btn" id="show-hidden-btn" onclick="toggleShowHidden()" style="padding:5px 10px">👁 Show Hidden</button>
-    <button class="ctrl-btn" id="reviews-btn" onclick="fetchReviews()" style="background:#fff3cd;color:#5c3d11;padding:5px 10px">📝 抓心得</button>
+    <button class="ctrl-btn" id="reviews-btn" onclick="fetchReviews()" style="background:#fff3cd;color:#5c3d11;padding:5px 10px">📝 Fetch reviews</button>
     <button class="ctrl-btn" id="csv-btn" onclick="exportCSV()" style="background:#eee;color:#555;padding:5px 10px">📥 CSV</button>
     <button class="ctrl-btn" id="compact-btn" onclick="toggleCompact()" style="background:#eee;color:#555;padding:5px 10px">⬌ Compact</button>
     <button class="ctrl-btn" id="view-btn" onclick="toggleView()" style="background:#e8e0ff;color:#3d2196;padding:5px 10px">📋 Kanban</button>
     <button class="ctrl-btn" id="dark-btn" onclick="toggleDark()" style="padding:5px 10px">🌙 Dark</button>
-    <button class="ctrl-btn" onclick="openFBGroups()" style="background:#e7f3ff;color:#1877f2;padding:5px 10px;border:1px solid #b1d4fa">📘 FB 社團</button>
+    <button class="ctrl-btn" onclick="openFBGroups()" style="background:#e7f3ff;color:#1877f2;padding:5px 10px;border:1px solid #b1d4fa">📘 FB groups</button>
   </div>
 </div>
 <div id="quick-filters">
   <button class="qfilter" onclick="quickFilter('new')">🆕 NEW</button>
   <button class="qfilter" onclick="quickFilter('star')">⭐ Starred</button>
   <button class="qfilter" onclick="quickFilter('tier_a_high')">🥇 Tier A + ≥120w</button>
-  <button class="qfilter" onclick="quickFilter('high_match')">🚀 高 Match</button>
+  <button class="qfilter" onclick="quickFilter('high_match')">🚀 High match</button>
   <button class="qfilter" onclick="quickFilter('remote_only')">🌐 Remote Only</button>
-  <button class="qfilter" onclick="quickFilter('today')">📅 今天新增</button>
-  <button class="qfilter" onclick="quickFilter('pipeline')">📋 投遞中</button>
+  <button class="qfilter" onclick="quickFilter('today')">📅 Added today</button>
+  <button class="qfilter" onclick="quickFilter('pipeline')">📋 In pipeline</button>
 </div>
 <div id="strict-panel" style="display:none;position:absolute;z-index:100;background:#fff;border:1px solid #93c5fd;border-radius:8px;
      box-shadow:0 4px 16px rgba(0,0,0,0.15);padding:14px 18px;margin-left:20px;max-width:520px">
   <div style="font-weight:600;color:#1a4d80;margin-bottom:8px;font-size:13px">
-    🔒 嚴格篩選 (預設全開)
+    🔒 Strict filters (default on)
     <button onclick="document.getElementById('strict-panel').style.display='none'"
             style="float:right;background:none;border:none;cursor:pointer;font-size:14px;color:#888">✕</button>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 16px;font-size:12px">
     <label class="cb-lbl"><input type="checkbox" id="cb-salary" checked onchange="applyFilter();updateStrictBadge()"> 💰 ≥100w/年</label>
-    <label class="cb-lbl"><input type="checkbox" id="cb-tw" checked onchange="applyFilter();updateStrictBadge()"> 📍 台灣 / TW Remote</label>
+    <label class="cb-lbl"><input type="checkbox" id="cb-tw" checked onchange="applyFilter();updateStrictBadge()"> 📍 Taiwan / TW remote</label>
     <label class="cb-lbl"><input type="checkbox" id="cb-no-senior" checked onchange="applyFilter();updateStrictBadge()"> 🚫 Staff / Lead / Mgr</label>
     <label class="cb-lbl"><input type="checkbox" id="cb-no-live" checked onchange="applyFilter();updateStrictBadge()"> ⚠ Live coding</label>
-    <label class="cb-lbl"><input type="checkbox" id="cb-no-fit" checked onchange="applyFilter();updateStrictBadge()"> 🛑 No-fit 公司</label>
-    <label class="cb-lbl"><input type="checkbox" id="cb-known" checked onchange="applyFilter();updateStrictBadge()"> 🏆 上市櫃/外商/知名</label>
-    <label class="cb-lbl" style="opacity:.7"><input type="checkbox" id="cb-foreign" onchange="applyFilter();updateStrictBadge()"> 外商 only (進階)</label>
-    <label class="cb-lbl" style="opacity:.7"><input type="checkbox" id="cb-no-sr" onchange="applyFilter();updateStrictBadge()"> 也排 Senior/Sr.</label>
+    <label class="cb-lbl"><input type="checkbox" id="cb-no-fit" checked onchange="applyFilter();updateStrictBadge()"> 🛑 No-fit companies</label>
+    <label class="cb-lbl"><input type="checkbox" id="cb-known" checked onchange="applyFilter();updateStrictBadge()"> 🏆 Listed / foreign / known</label>
+    <label class="cb-lbl" style="opacity:.7"><input type="checkbox" id="cb-foreign" onchange="applyFilter();updateStrictBadge()"> Foreign only (advanced)</label>
+    <label class="cb-lbl" style="opacity:.7"><input type="checkbox" id="cb-no-sr" onchange="applyFilter();updateStrictBadge()"> Also exclude Senior/Sr.</label>
   </div>
   <div style="margin-top:8px;font-size:11px;color:#888">
-    💡 預設嚴格模式適合新鮮人海投。Senior 可保留有機會。
+    💡 Strict mode for broad search. Keep Senior roles if you want.
   </div>
 </div>
 <div id="filter-status"></div>
@@ -3256,7 +3257,7 @@ body.dark #empty{{color:#9ab}}
   <button class="ctrl-btn" onclick="bulkAction('interviewing')">🎤 Interviewing</button>
   <button class="ctrl-btn" onclick="bulkAction('hidden')">🙈 Hide</button>
   <button class="ctrl-btn" onclick="bulkSnooze(7)">😴 Snooze 7d</button>
-  <button class="ctrl-btn" onclick="bulkClear()">✖ 取消選取</button>
+  <button class="ctrl-btn" onclick="bulkClear()">✖ Clear selection</button>
 </div>
 
 <div class="wrap">
@@ -3264,9 +3265,9 @@ body.dark #empty{{color:#9ab}}
   <div id="loading">⏳ Loading jobs…</div>
   <div id="empty">
     <div style="font-size:40px;margin-bottom:10px">🔍</div>
-    <div style="font-weight:600;margin-bottom:6px">沒有 job 符合目前的 filter</div>
-    <div style="font-size:13px;color:#888;margin-bottom:12px">試試清掉 filter，或調整 setting 的 keyword</div>
-    <button class="ctrl-btn" onclick="clearAllFilters()" style="background:#0066cc;color:#fff">🧹 清除全部 filter</button>
+    <div style="font-weight:600;margin-bottom:6px">No jobs match the current filters</div>
+    <div style="font-size:13px;color:#888;margin-bottom:12px">Try clearing filters or editing keywords in Settings</div>
+    <button class="ctrl-btn" onclick="clearAllFilters()" style="background:#0066cc;color:#fff">🧹 Clear all filters</button>
   </div>
   <div id="table-wrap"></div>
   <div id="kanban"></div>
@@ -3276,11 +3277,11 @@ body.dark #empty{{color:#9ab}}
 
 <script>
 const TIER_LABELS = [
-  '🥇 Tier A — 外商 + 可在台 / Remote (主力)',
-  '🥈 Tier B — 台灣本土 (含 cloud-native)',
-  '🥉 Tier C — SWE / Backend (JD 有 K8s/CI-CD)',
-  '🏗 Tier D — Solution Architect (面客)',
-  '🇸🇬 Tier E — 新加坡/其他 onsite (考量中)',
+  '🥇 Tier A — Foreign + TW-friendly / Remote',
+  '🥈 Tier B — Taiwan local (cloud-native)',
+  '🥉 Tier C — SWE / Backend (JD has K8s/CI-CD)',
+  '🏗 Tier D — Solution Architect (customer-facing)',
+  '🇸🇬 Tier E — Singapore / other onsite',
 ];
 const TIER_COLORS = [
   {{bg:'#d4edda',fg:'#155724'}},
@@ -4060,7 +4061,7 @@ function applyFilter() {{
   const clearBtn = document.getElementById('clear-filter-btn');
   if (activeCount > 0) {{
     fs.style.display = 'block';
-    fs.textContent = `套用了 ${{activeCount}} 個 filter · 顯示 ${{filtered.length}} / ${{allJobs.length}} jobs`;
+    fs.textContent = `${{activeCount}} filters active · showing ${{filtered.length}} / ${{allJobs.length}} jobs`;
     clearBtn.style.display = 'inline-block';
   }} else {{
     fs.style.display = 'none';
@@ -5396,7 +5397,7 @@ def build_company_page(company):
     live_warn_block = ('<div class="warn">⚠ 心得提到 live coding / whiteboard / leetcode</div>'
                        if has_live else '')
 
-    return f"""<!DOCTYPE html><html lang="zh-TW"><head>
+    return f"""<!DOCTYPE html><html lang="en"><head>
 <meta charset="UTF-8"><title>{html_lib.escape(company)} — Job Finder</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -5469,7 +5470,7 @@ def build_settings_page():
         v = s.get(key) or []
         return html_lib.escape("\n".join(v))
     return f"""<!DOCTYPE html>
-<html lang="zh-TW"><head>
+<html lang="en"><head>
 <meta charset="UTF-8"><title>Settings — Job Finder</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -5507,8 +5508,8 @@ input:focus,textarea:focus,select:focus{{border-color:#0066cc;outline:none}}
 </style></head>
 <body>
 <header>
-  <h1>⚙️ Settings — 自訂你的職務 profile</h1>
-  <a href="/">← 回主頁</a>
+  <h1>⚙️ Settings — Job profile</h1>
+  <a href="/">← Back</a>
 </header>
 
 <div class="container">
@@ -5516,126 +5517,126 @@ input:focus,textarea:focus,select:focus{{border-color:#0066cc;outline:none}}
     <h2>🎯 Profile Preset</h2>
     <div class="preset-box">
       <select id="preset">{presets_options}</select>
-      <button class="btn" onclick="applyPreset()">套用 Preset (會覆寫下方所有 keyword)</button>
+      <button class="btn" onclick="applyPreset()">Apply preset (overwrites keywords below)</button>
     </div>
-    <div class="help">套用 preset 後可以再手動編輯。你的修改會存在 <code>data/settings.json</code>。</div>
+    <div class="help">You can edit manually after applying a preset. Saved to <code>data/settings.json</code>.</div>
   </div>
 
   <div class="card">
-    <h2>🔑 職務標題關鍵字 (Title Keywords)</h2>
+    <h2>🔑 Title keywords</h2>
     <div class="row">
       <div class="field">
-        <label>Strong title match — 每行一個 <span class="hint">title 直接命中就收</span></label>
+        <label>Strong title match — one per line <span class="hint">include job on title hit</span></label>
         <textarea id="title_keywords" class="tall">{lst('title_keywords')}</textarea>
       </div>
       <div class="field">
-        <label>Soft trigger titles — 每行一個 <span class="hint">title 命中且 JD 有 ≥2 個 JD keyword 才收</span></label>
+        <label>Soft trigger titles — one per line <span class="hint">title hit + ≥2 JD keywords</span></label>
         <textarea id="software_hidden_trigger" class="tall">{lst('software_hidden_trigger')}</textarea>
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>📝 JD 內容關鍵字 (JD Body Keywords)</h2>
-    <label>每行一個 <span class="hint">在 JD 內出現的技術詞 — 用來判斷 soft trigger title 是否相關</span></label>
+    <h2>📝 JD body keywords</h2>
+    <label>One per line <span class="hint">technical terms in the JD for soft-trigger matching</span></label>
     <textarea id="jd_keywords" class="tall">{lst('jd_keywords')}</textarea>
   </div>
 
   <div class="card">
-    <h2>🏗 Solution Architect / 客戶端 (Tier D)</h2>
-    <label>每行一個 <span class="hint">這些 title 會被分到 Tier D，分開檢視</span></label>
+    <h2>🏗 Solution architect (Tier D)</h2>
+    <label>One per line <span class="hint">these titles go to Tier D</span></label>
     <textarea id="solution_architect_keywords">{lst('solution_architect_keywords')}</textarea>
   </div>
 
   <div class="card">
-    <h2>🏢 公司清單 (排除 / 已投 / 不符合)</h2>
+    <h2>🏢 Company lists</h2>
     <div class="row">
       <div class="field">
-        <label>已投過 (Applied) — 每行一個 <span class="hint">不會出現在結果</span></label>
+        <label>Applied — one per line <span class="hint">hidden from results</span></label>
         <textarea id="applied_companies">{lst('applied_companies')}</textarea>
       </div>
       <div class="field">
-        <label>已關閉 (Closed) — 每行一個</label>
+        <label>Closed — one per line</label>
         <textarea id="closed_companies">{lst('closed_companies')}</textarea>
       </div>
     </div>
     <div class="row">
       <div class="field">
-        <label>不符合 (No fit) — 每行一個 <span class="hint">確定沒適合職缺的公司</span></label>
+        <label>No fit — one per line <span class="hint">no suitable roles</span></label>
         <textarea id="no_fit_companies">{lst('no_fit_companies')}</textarea>
       </div>
       <div class="field">
-        <label>永遠跳過 (Skip) — 每行一個 <span class="hint">用 live-coding / 不收新人 / 賭博等</span></label>
+        <label>Skip — one per line <span class="hint">live-coding / no juniors / gambling, etc.</span></label>
         <textarea id="skip_companies" class="tall">{lst('skip_companies')}</textarea>
       </div>
     </div>
     <div class="row">
       <div class="field">
-        <label>Tier B 知名本土公司 — 每行一個 <span class="hint">這些公司會排在 Tier B 上方</span></label>
+        <label>Tier B boost list — one per line <span class="hint">sorted to top of Tier B</span></label>
         <textarea id="tier_b_companies">{lst('tier_b_companies')}</textarea>
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>💰 薪資 + 經驗</h2>
+    <h2>💰 Salary &amp; experience</h2>
     <div class="row">
       <div class="field">
-        <label>年薪目標 (TWD)</label>
+        <label>Target annual salary (TWD)</label>
         <input type="number" id="target_annual_twd" value="{s.get('target_annual_twd') or 1000000}">
       </div>
       <div class="field">
-        <label>最多接受年資 (年)</label>
+        <label>Max years of experience</label>
         <input type="number" id="max_experience_years" value="{s.get('max_experience_years') or 4}">
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>📄 Resume / CV (用於 Match Score)</h2>
-    <label>把你的 resume 全文貼進來 <span class="hint">系統會抽出 keyword、和每個 job 比對，算更準的 match 分數</span></label>
-    <textarea id="resume_text" class="tall" style="min-height:200px" placeholder="把你的履歷文字貼這裡，例如：
+    <h2>📄 Resume / CV (match score)</h2>
+    <label>Paste your full resume <span class="hint">keywords are matched against each job</span></label>
+    <textarea id="resume_text" class="tall" style="min-height:200px" placeholder="Paste resume text, e.g.:
 
 Ben Lin · DevOps Engineer · Taiwan
 6 months experience as Site Reliability Engineer intern at XX...
 Skills: Kubernetes, Docker, Terraform, AWS, GCP, Prometheus, Grafana, Python, Bash, GitHub Actions, ArgoCD, Helm, Istio...
 Education: NTU Computer Science...
 Projects: deployed K8s cluster on AWS EKS, wrote IaC with Terraform, ...">{html_lib.escape(s.get('resume_text') or '')}</textarea>
-    <div class="help">PDF：用 Preview/Adobe Reader 開啟 → 全選複製 → 貼這裡。系統會自動 tokenize 萃取技術詞（K8s/AWS/Terraform 等），跟 JD 比對給分。</div>
+    <div class="help">PDF: copy all text from your reader and paste here. Tech terms (K8s, AWS, Terraform, …) are matched against JDs.</div>
     <div class="help" id="resume-stats" style="margin-top:6px;color:#0066cc;font-weight:600"></div>
   </div>
 
   <div class="card">
-    <h2>⏰ Auto-Fetch (背景定時抓取)</h2>
+    <h2>⏰ Auto-fetch (background)</h2>
     <div class="row">
       <div class="field">
-        <label>Auto-fetch jobs 每 N 小時 <span class="hint">0 = 關閉</span></label>
+        <label>Auto-fetch jobs every N hours <span class="hint">0 = off</span></label>
         <input type="number" id="auto_fetch_hours" value="{s.get('auto_fetch_hours') or 0}" min="0" max="48">
       </div>
       <div class="field">
-        <label>Auto-fetch 心得 每 N 小時 <span class="hint">0 = 關閉</span></label>
+        <label>Auto-fetch reviews every N hours <span class="hint">0 = off</span></label>
         <input type="number" id="auto_reviews_hours" value="{s.get('auto_reviews_hours') or 0}" min="0" max="168">
       </div>
     </div>
-    <div class="help">建議 jobs 每 6-12 小時抓一次、reviews 每 24-72 小時 (心得不常更新)。背景在 server 跑，關掉瀏覽器不影響。</div>
+    <div class="help">Suggested: jobs every 6–12h, reviews every 24–72h. Runs on the server while the browser is closed.</div>
   </div>
 
   <div class="card">
-    <h2>📍 地點接受 / 拒絕</h2>
+    <h2>📍 Accept / reject locations</h2>
     <div class="row">
       <div class="field">
-        <label>接受地點 — 每行一個 <span class="hint">如 taiwan, taipei, singapore, remote, worldwide, apac</span></label>
+        <label>Accept — one per line <span class="hint">e.g. taiwan, taipei, singapore, remote, worldwide, apac</span></label>
         <textarea id="accept_locations">{lst('accept_locations')}</textarea>
       </div>
       <div class="field">
-        <label>拒絕地點 — 每行一個 <span class="hint">如 united states, india, japan</span></label>
+        <label>Reject — one per line <span class="hint">e.g. united states, india, japan</span></label>
         <textarea id="reject_locations" class="tall">{lst('reject_locations')}</textarea>
       </div>
     </div>
   </div>
 
   <div class="card">
-    <h2>🔍 搜尋關鍵字 (各個 source)</h2>
+    <h2>🔍 Search keywords (per source)</h2>
     <div class="row">
       <div class="field">
         <label>104.com.tw</label>
@@ -5665,21 +5666,21 @@ Projects: deployed K8s cluster on AWS EKS, wrote IaC with Terraform, ...">{html_
   </div>
 
   <div class="card">
-    <h2>⚠ Live coding 偵測 regex</h2>
-    <label>RegExp pattern <span class="hint">心得文本中匹配到這 pattern 會標 ⚠ 警告</span></label>
+    <h2>⚠ Live-coding detection regex</h2>
+    <label>RegExp pattern <span class="hint">matched in review text → warning badge</span></label>
     <input type="text" id="live_coding_pattern" value="{html_lib.escape(s.get('live_coding_pattern') or '')}">
   </div>
 
   <div class="card">
-    <h2>📡 啟用的 Sources</h2>
+    <h2>📡 Enabled sources</h2>
     <div class="checkbox-grid" id="source-cbs"></div>
   </div>
 
   <div class="card">
     <div class="actions">
-      <button class="btn" onclick="saveSettings()">💾 儲存所有設定</button>
-      <button class="btn btn-2nd" onclick="location.reload()">↺ 取消未存的修改</button>
-      <a href="/" class="btn btn-2nd" style="text-decoration:none">← 回主頁</a>
+      <button class="btn" onclick="saveSettings()">💾 Save all settings</button>
+      <button class="btn btn-2nd" onclick="location.reload()">↺ Discard unsaved</button>
+      <a href="/" class="btn btn-2nd" style="text-decoration:none">← Back</a>
     </div>
   </div>
 </div>
@@ -5732,13 +5733,13 @@ async function saveSettings() {{
     body: JSON.stringify(payload),
   }});
   const j = await res.json();
-  if (j.ok) showToast('✅ 已存。Fetch Latest 用新設定。');
+  if (j.ok) showToast('✅ Saved. Use Fetch Latest with new settings.');
   else      showToast('❌ ' + (j.error || 'save failed'));
 }}
 
 async function applyPreset() {{
   const p = document.getElementById('preset').value;
-  if (!confirm(`套用 preset「${{p}}」會覆寫所有 keyword 清單。繼續？`)) return;
+  if (!confirm(`Apply preset "${{p}}"? This overwrites all keyword lists.`)) return;
   const res = await fetch('/api/preset', {{
     method: 'POST',
     headers: {{'Content-Type': 'application/json'}},
@@ -5746,7 +5747,7 @@ async function applyPreset() {{
   }});
   const j = await res.json();
   if (j.ok) {{
-    showToast('✅ 已套用，重新載入...');
+    showToast('✅ Applied. Reloading...');
     setTimeout(() => location.reload(), 800);
   }} else showToast('❌ ' + (j.error || 'failed'));
 }}

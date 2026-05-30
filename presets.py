@@ -292,8 +292,8 @@ PRESETS = {
     },
 
     "custom": {
-        "name": "✏️ 自訂",
-        "description": "從零開始 — 自己填入所有 keyword",
+        "name": "✏️ Custom",
+        "description": "Start from scratch — fill in all keywords yourself",
         "title_keywords": [],
         "software_hidden_trigger": [],
         "jd_keywords": [],
