@@ -1,0 +1,43 @@
+{
+  "_comment": "Example settings file. Copy to settings.json and customize for your role/preferences. The /settings page in the UI is the easiest way to edit.",
+  "preset_name": "devops_sre",
+  "title_keywords": [
+    "devops", "sre", "site reliability", "platform engineer",
+    "cloud engineer", "infrastructure engineer", "kubernetes",
+    "ci/cd", "cicd", "gitops"
+  ],
+  "software_hidden_trigger": [
+    "software engineer", "backend engineer", "systems engineer"
+  ],
+  "jd_keywords": [
+    "kubernetes", "docker", "ci/cd", "terraform", "aws", "gcp", "azure",
+    "prometheus", "grafana", "argocd", "helm"
+  ],
+  "solution_architect_keywords": [
+    "solution architect", "solutions architect", "sales engineer"
+  ],
+  "applied_companies": [],
+  "closed_companies": [],
+  "no_fit_companies": [],
+  "skip_companies": [],
+  "tier_b_companies": [],
+  "target_annual_twd": 1050000,
+  "max_experience_years": 4,
+  "accept_locations": [
+    "taiwan", "taipei", "remote", "worldwide", "global", "apac", "asia"
+  ],
+  "reject_locations": [
+    "united states", "canada", "germany", "india", "australia"
+  ],
+  "search_keywords_104": ["DevOps", "SRE", "維運工程師", "雲端工程師"],
+  "search_keywords_1111": ["DevOps", "SRE", "Platform Engineer"],
+  "search_keywords_cakeresume": ["DevOps", "SRE"],
+  "search_keywords_yourator": ["DevOps", "SRE"],
+  "search_keywords_linkedin": ["DevOps", "SRE", "Platform Engineer"],
+  "live_coding_pattern": "(live[ -]?cod\\w*|whiteboard|白板題?|leetcode|現場\\s?cod\\w*|現場寫|coding\\s?test|程式測驗|手寫程式)",
+  "enabled_sources": [
+    "Greenhouse", "Lever", "Ashby", "104", "1111", "CakeResume",
+    "Yourator", "LinkedIn", "RemoteOK", "Remotive", "Himalayas",
+    "WeWorkRemotely", "4DayWeek", "WorkingNomads", "HN-WhoIsHiring"
+  ]
+}
