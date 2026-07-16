@@ -12,12 +12,12 @@ Usage:
   python3 job_finder.py --port 9090 --serve
 """
 
-import requests, json, time, re, sys, sqlite3, argparse
+import requests, json, time, re, sqlite3, argparse
 import html as html_lib, threading
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlparse, parse_qs
-from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from config import *
 import settings as _S
 from presets import PRESETS
@@ -120,7 +120,6 @@ def parse_annual_twd(salary_str, job=None):
         return (None, None)
     s = salary_str.lower().replace(",", "").replace(" ", "")
     is_usd = any(t in s for t in ("usd", "$"))
-    is_twd = any(t in s for t in ("twd", "ntd", "新台幣", "台幣"))
     is_month = any(t in s for t in ("月", "/mo", "month"))
     # Chinese 萬 (10000)
     m = re.search(r"(\d+(?:\.\d+)?)\s*萬\s*[~～\-到至]\s*(\d+(?:\.\d+)?)\s*萬", salary_str)
@@ -1978,11 +1977,9 @@ DOMAIN_LABELS = {
 
 def _domain_label(url):
     try:
-        d = urlparse(url).netloc.lower().lstrip("www.")
-        if d in DOMAIN_LABELS:
-            return DOMAIN_LABELS[d]
-        # Try strip www.
-        if d.startswith("www."): d = d[4:]
+        d = urlparse(url).netloc.lower()
+        if d.startswith("www."):
+            d = d[4:]
         if d in DOMAIN_LABELS:
             return DOMAIN_LABELS[d]
         # Look for known suffix
@@ -2562,13 +2559,16 @@ _COMPANY_ALIASES = {
     "凱基金控": "kgi", "凱基證券": "kgi", "凱基銀行": "kgi",
 }
 
+# Alias keys sorted longest-first once, so per-job dedup doesn't re-sort.
+_COMPANY_ALIAS_KEYS = sorted(_COMPANY_ALIASES.keys(), key=len, reverse=True)
+
 def _norm_company(co):
     """Map company name to a canonical key for dedup."""
     if not co:
         return ""
     c = co.strip().lower()
     # Try aliases via substring match (longest first)
-    for k in sorted(_COMPANY_ALIASES.keys(), key=len, reverse=True):
+    for k in _COMPANY_ALIAS_KEYS:
         if k in c:
             return _COMPANY_ALIASES[k]
     return c
@@ -3539,9 +3539,9 @@ function isSingaporeOnsite(j) {{
 }}
 
 // Clearly-too-senior — defaults to ON, used by 排除高階 checkbox.
-const TOO_SENIOR_RE = /(\bstaff\b|\blead\b|\bleader\b|\bprincipal\b|\bmanager\b|\bdirector\b|\bhead of\b|\bvp\b|\bvice president\b|\bchief\b|\bteam[- ]lead\b|\bgroup lead\b|主管|經理|總監|協理|副理)/i;
+const TOO_SENIOR_RE = /(\\bstaff\\b|\\blead\\b|\\bleader\\b|\\bprincipal\\b|\\bmanager\\b|\\bdirector\\b|\\bhead of\\b|\\bvp\\b|\\bvice president\\b|\\bchief\\b|\\bteam[- ]lead\\b|\\bgroup lead\\b|主管|經理|總監|協理|副理)/i;
 // Senior/Sr — separate, off by default (user might try these)
-const SENIOR_RE = /(\bsr\.?\b|\bsenior\b|資深)/i;
+const SENIOR_RE = /(\\bsr\\.?\\b|\\bsenior\\b|資深)/i;
 
 function isTooSenior(j) {{
   return TOO_SENIOR_RE.test(j.title || '');
@@ -3718,7 +3718,7 @@ function makeRow(j) {{
 
   // Remote 細分：在台 Remote (勞健保 OK) vs 一般 Remote (含全球)
   const locLow = (j.location || '').toLowerCase();
-  const isTwRemote = j.is_remote && /(taiwan|taipei|hsinchu|kaohsiung|台北|新竹|台中|台灣|tw\b|台)/.test(locLow);
+  const isTwRemote = j.is_remote && /(taiwan|taipei|hsinchu|kaohsiung|台北|新竹|台中|台灣|tw\\b|台)/.test(locLow);
   const remoteBadge = isTwRemote
     ? '<span class="badge tw-remote" title="可在台灣 Remote — 享 TW 勞健保">🇹🇼 在台 Remote</span>'
     : (j.is_remote ? '<span class="badge remote" title="Remote (注意是否含台灣)">🌐 Remote</span>' : '');

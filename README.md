@@ -26,11 +26,15 @@ No build step, no Node.js, no Docker required for the default workflow.
 
 ## Features
 
-- **15+ sources** — mostly public APIs/RSS; no login for core boards
+- **20+ sources** — mostly public APIs/RSS; no login for core boards
   - Taiwan: [104](https://www.104.com.tw/), [1111](https://www.1111.com.tw/), CakeResume, Yourator, LinkedIn guest search, MeetJobs
-  - Global ATS: Greenhouse, Lever, Ashby (100+ companies in `config.py`)
+  - Global ATS: Greenhouse, Lever, Ashby, SmartRecruiters (100+ companies in `config.py`)
   - Remote: RemoteOK, Remotive, Himalayas, WeWorkRemotely, 4DayWeek.io, WorkingNomads
   - Community: HN Who-is-hiring (Algolia)
+  - Direct career pages: Anthropic, Carousell, KKBox (and Indeed TW/US) — these use a
+    headless Chromium subprocess and only run where `/snap/bin/chromium` exists (Linux/snap);
+    they no-op gracefully on other platforms
+  - Yes123 has a working fetcher but is disabled in `run_search()` (noisy results)
 - **Smart filtering** — title keywords, JD body keywords, soft-trigger mode for generic SWE titles
 - **Tier buckets** — A foreign / B TW local / C SWE+infra / D solution architect / E SG onsite
 - **Interview reviews** — PTT Soft_Job & Tech_Job + DuckDuckGo (Glassdoor, levels.fyi, Dcard, etc.)
@@ -66,7 +70,7 @@ Open [http://localhost:8080](http://localhost:8080).
 4. Edit keywords or company lists if needed
 5. Save → main page → **Fetch latest**
 
-Scraped job titles and descriptions stay in their original language (often Traditional Chinese on Taiwan boards).
+Scraped job titles and descriptions stay in their original language (often Traditional Chinese on Taiwan boards). The web UI itself is bilingual (English + Traditional Chinese), and matching/dedup logic intentionally embeds Chinese company names, location terms, and salary units (`萬`) because it targets the Taiwan job market.
 
 ## Architecture
 
@@ -128,7 +132,9 @@ Editable via `/settings` or `data/settings.json`:
 | `target_annual_twd` | Salary badge threshold |
 | `search_keywords_*` | Per-board search terms (may include Chinese for TW sites) |
 | `live_coding_pattern` | Regex for review warnings |
-| `enabled_sources` | Toggle fetchers |
+| `enabled_sources` | Persisted from the `/settings` checkboxes. **Note:** `run_search()` currently fetches every source regardless; this list is stored for the UI and is not yet enforced at fetch time |
+| `auto_fetch_hours` / `auto_reviews_hours` | Background scheduler cadence (0 = off) |
+| `resume_text` | Pasted resume; drives the UI match score |
 
 Add Greenhouse boards in `config.py`:
 
